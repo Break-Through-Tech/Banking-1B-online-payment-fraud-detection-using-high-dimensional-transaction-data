@@ -266,8 +266,8 @@ pic(s, "app_score.png", 0.55, 1.55, w=5.95)
 pic(s, "app_queue.png", 6.8, 1.55, w=5.95)
 text(s, 0.55, 5.35, 5.95, 0.3, [("Live score, risk band and top SHAP reasons.", 11, False, MUTED)])
 text(s, 6.8, 5.35, 5.95, 0.3, [("Alerts per day, fraud caught and precision at any budget.", 11, False, MUTED)])
-text(s, 0.55, 5.9, 12.2, 0.5, [[("Streamlit app; the frozen model scores real holdout payments. Run: ", 13, False, BODY),
-                                 ("streamlit run fraud-system/app/Home.py", 13, True, NAVY)]])
+text(s, 0.55, 5.9, 12.2, 0.5, [[("Streamlit app; the frozen model scores real holdout payments. Live: ", 13, False, BODY),
+                                 ("banking1b.streamlit.app", 13, True, BLUE)]])
 
 # ------------------------------------------------------------------ 16 Limits
 s = slide("Limitations & deployment", "What to keep in mind")

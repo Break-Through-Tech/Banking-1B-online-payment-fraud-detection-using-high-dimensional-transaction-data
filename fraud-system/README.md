@@ -1,5 +1,7 @@
 # Fraud Risk Demo (Streamlit)
 
+**Live app: [https://banking1b.streamlit.app/](https://banking1b.streamlit.app/)**
+
 A small, working prototype of the Banking 1B fraud model: it scores card-not-present transactions, explains each score with SHAP, and shows the alert workload a fraud team would face. It is the "demonstration prototype capable of scoring sample transactions" from the project brief.
 
 The app uses the **frozen final model** (LightGBM, 537 features) and real transactions from the **holdout period** (the last 10% of the data, which no model saw during development).
@@ -31,7 +33,7 @@ The model file (`model/artifacts/lightgbm_final.txt`) and the demo bundle (`app/
 3. Repository: this repo · Branch: `main` · Main file path: `fraud-system/app/Home.py`.
 4. Advanced settings → Python 3.11 (recommended). Deploy.
 
-Community Cloud installs `fraud-system/app/requirements.txt` (the file next to the entry point) and applies the theme from `.streamlit/config.toml` at the repo root. If the repository belongs to a GitHub organization, an org owner may need to approve Streamlit's access; deploying from a personal fork works the same way.
+The team's hosted app is deployed from a personal fork (Streamlit requires admin rights on the source repo); click **Sync fork** on the fork after changes to `main` to redeploy. Community Cloud installs `fraud-system/app/requirements.txt` (the file next to the entry point) and applies the theme from `.streamlit/config.toml` at the repo root. If the repository belongs to a GitHub organization, an org owner may need to approve Streamlit's access; deploying from a personal fork works the same way.
 
 ## Rebuild the model and the demo bundle
 

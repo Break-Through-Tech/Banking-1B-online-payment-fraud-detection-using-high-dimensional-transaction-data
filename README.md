@@ -2,7 +2,7 @@
 
 Banking 1B · Break Through Tech AI Studio · Fall 2026
 
-**Final deliverables:** [Final report (PDF)](markdowns/Banking1B_Final_Report.pdf) · [Final presentation (PDF)](markdowns/Banking1B_Final_Presentation.pdf) / [PowerPoint](markdowns/Banking1B_Final_Presentation.pptx) · [Final evaluation notebook](notebooks/BTT_Mastercard_Final_Evaluation.ipynb) · [Streamlit demo](fraud-system/)
+**Final deliverables:** [Final report (PDF)](markdowns/Banking1B_Final_Report.pdf) · [Final presentation (PDF)](markdowns/Banking1B_Final_Presentation.pdf) / [PowerPoint](markdowns/Banking1B_Final_Presentation.pptx) · [Final evaluation notebook](notebooks/BTT_Mastercard_Final_Evaluation.ipynb) · **[Live demo](https://banking1b.streamlit.app/)** ([code](fraud-system/))
 
 ---
 
@@ -50,7 +50,7 @@ pip install -r fraud-system/app/requirements.txt
 streamlit run fraud-system/app/Home.py
 ```
 
-The app can also be hosted on Streamlit Community Cloud with `fraud-system/app/Home.py` as the entry point; see [fraud-system/README.md](fraud-system/README.md).
+The hosted version is at [https://banking1b.streamlit.app/](https://banking1b.streamlit.app/); deployment notes are in [fraud-system/README.md](fraud-system/README.md).
 
 **Reproduce everything.** Accept the IEEE-CIS competition rules on Kaggle, then download the data with [import_kaggle_data.ipynb](notebooks/import_kaggle_data.ipynb) (credentials from environment variables, `.env` — copy [.env.example](.env.example) — or `~/.kaggle/kaggle.json`) or with `bash scripts/download_data.sh`. Then run, in order:
 
@@ -149,7 +149,9 @@ Full analysis: [final evaluation notebook](notebooks/BTT_Mastercard_Final_Evalua
 
 ## 🖥️ **Demo**
 
-The [Streamlit app](fraud-system/) has four pages: **Home** (headline results), **Score a transaction** (live score, risk band and top SHAP reasons for a real holdout payment), **Review queue** (slide the review budget and see alerts per day, fraud caught, precision and fraud dollars) and **Model performance** (model comparison, PR curves, weekly stability, segments, global SHAP). It uses Break Through Tech colors and runs from the committed model file.
+**Live: [https://banking1b.streamlit.app/](https://banking1b.streamlit.app/)** · code in [fraud-system/](fraud-system/)
+
+The Streamlit app has four pages: **Home** (headline results), **Score a transaction** (live score, risk band and top SHAP reasons for a real holdout payment), **Review queue** (slide the review budget and see alerts per day, fraud caught, precision and fraud dollars) and **Model performance** (model comparison, PR curves, weekly stability, segments, global SHAP). It uses Break Through Tech colors and runs from the committed model file.
 
 ---
 
