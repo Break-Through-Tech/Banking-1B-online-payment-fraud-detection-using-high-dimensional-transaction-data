@@ -35,4 +35,5 @@ statsmodels        # multiple-testing correction in the EDA
 
 
 streamlit
+plotly             # charts in the Streamlit demo
 joblib

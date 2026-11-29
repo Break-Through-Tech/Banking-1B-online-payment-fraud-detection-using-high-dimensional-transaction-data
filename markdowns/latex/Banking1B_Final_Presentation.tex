@@ -1,0 +1,351 @@
+% Banking 1B final presentation (December 2026), Break Through Tech theme. Build: tectonic Banking1B_Final_Presentation.tex
+\documentclass[aspectratio=169,10pt]{beamer}
+\input{btt_theme.tex}
+\graphicspath{{slide_figs/}{brand/}}
+\title{Online Payment Fraud Detection}
+
+\begin{document}
+
+% ------------------------------------------------------------------ 1 Title
+{\navy
+\begin{frame}[plain]
+\begin{tikzpicture}[remember picture,overlay]
+  \node[anchor=north east] at ([xshift=-0.8cm,yshift=-0.7cm]current page.north east) {\includegraphics[height=1.5cm]{btt_logo_white.pdf}};
+  \fill[lime] ([yshift=-2.0cm]current page.north west) rectangle ++(0.35cm,-3.1cm);
+\end{tikzpicture}
+\vspace*{0.9cm}
+{\color{lime}\small\bfseries BREAK THROUGH TECH AI STUDIO \textperiodcentered{} BANKING 1B \textperiodcentered{} FINAL PRESENTATION}\\[0.35cm]
+{\color{white}\fontsize{30}{34}\selectfont\bfseries Online Payment\\[2pt] Fraud Detection\par}
+\vspace{0.25cm}
+{\color{white!80!navy}\large A fraud-risk score with reasons, tested on payments it had never seen\par}
+\vspace{0.7cm}
+{\color{lime}\scriptsize\bfseries TEAM}\\[1pt]
+{\color{white}\small Kyaw Thi (Eric) Ha \textperiodcentered{} Salamot Fakoya \textperiodcentered{} Jean Cho \textperiodcentered{} Jennifer Perez-Juarez \textperiodcentered{} Salvador Frias \textperiodcentered{} Susie Marrero \textperiodcentered{} Bianca Blevins}\\[0.3cm]
+{\color{lime}\scriptsize\bfseries CHALLENGE ADVISOR}\ {\color{white}\small Debasmita Das}\qquad
+{\color{lime}\scriptsize\bfseries AI STUDIO COACH}\ {\color{white}\small Harshini Donepudi}\\[0.5cm]
+{\color{white!65!navy}\scriptsize December 2026 \textperiodcentered{} IEEE-CIS Fraud Detection dataset (Vesta / Kaggle)}
+\end{frame}}
+
+% ------------------------------------------------------------------ 2 Problem
+\eb{The problem}
+\begin{frame}{Catch fraud without flooding analysts}
+\vspace{0.3cm}
+\stat{3.5\%}{of payments are fraud: ``always legitimate'' is 96.5\% accurate and useless}\hfill
+\stat[amber]{ms}{to decide during authorization, with no human in the loop}\hfill
+\stat[bttgreen]{5\%}{of payments is a realistic share for analysts to review}
+\vspace{0.7cm}
+
+\card{13.2cm}{{\color{navy}\bfseries Our question}\\[3pt]
+\small Can transaction history and behavioral context improve fraud detection on \emph{future} payments, and what does it cost in false alerts and review workload?}
+\end{frame}
+
+% ------------------------------------------------------------------ 3 Journey
+\eb{What we did}
+\begin{frame}{Four months, one pipeline}
+\vspace{0.4cm}
+\hspace*{0.3cm}\begin{tikzpicture}[x=2.75cm]
+  \draw[rule, line width=2pt] (0,0) -- (4,0);
+  \foreach \i/\m/\t/\d in {0/Sep/Explore/{Join tables, time split, 4 EDA branches},
+                           1/Oct/Features/{537-column tree table, 515-column net table},
+                           2/Oct--Nov/Baselines \& nets/{Logistic, XGBoost, LightGBM, MLP + embeddings},
+                           3/Nov--Dec/Final model/{Tuning, one holdout test, SHAP, error analysis},
+                           4/Dec/Prototype/{Streamlit demo, report, this deck}}{
+    \fill[lime] (\i,0) circle (6pt); \fill[navy] (\i,0) circle (2.5pt);
+    \node[above=9pt, font=\small\bfseries, text=bttblue] at (\i,0) {\m};
+    \node[below=9pt, font=\small\bfseries, text=navy] at (\i,0) {\t};
+    \node[below=26pt, font=\scriptsize, text=body, text width=2.4cm, align=center] at (\i,0) {\d};}
+\end{tikzpicture}
+\vspace{0.6cm}
+
+\small Every step lives in a notebook: EDA $\rightarrow$ feature engineering $\rightarrow$ combined baselines (with neural nets) $\rightarrow$ \textbf{final evaluation}. One shared \texttt{evaluate()} function scores every model on the same rows.
+\end{frame}
+
+% ------------------------------------------------------------------ 4 Data and split
+\eb{Data \& setup}
+\begin{frame}{Train on the past, judge on the future, test once}
+\vspace{0.2cm}
+\stat{590,540}{labeled card-not-present payments, 434 columns after joining identity data}\hfill
+\stat[amber]{182}{days of data; time is an offset, no calendar dates}\hfill
+\stat[bttgreen]{1$\times$}{the holdout was scored exactly once, after everything was frozen}
+\vspace{0.55cm}
+
+\begin{tikzpicture}
+  \fill[bttblue] (0,0) rectangle (10.4,0.65); \node[text=white,font=\small\bfseries] at (5.2,0.325) {Train: 472,432 payments (days 1--141)};
+  \fill[bttgreen] (10.45,0) rectangle (11.75,0.65); \node[text=white,font=\scriptsize\bfseries] at (11.1,0.325) {Valid.};
+  \fill[lime] (11.8,0) rectangle (13.1,0.65); \node[text=navy,font=\scriptsize\bfseries] at (12.45,0.325) {Holdout};
+  \node[anchor=north west,font=\scriptsize,text=muted] at (0,-0.08) {earlier payments $\rightarrow$ later payments};
+  \node[anchor=north east,font=\scriptsize,text=muted,align=right] at (13.1,-0.08) {59,054 each \textperiodcentered{} days 141--161 and 161--182};
+\end{tikzpicture}
+\vspace{0.3cm}
+
+\small Validation chose everything: stopping points, settings, the model and the alert threshold. Fitted encoders and history features use only earlier data; a shuffled-label test found no leakage (AP 0.033 vs 0.031 random).
+\end{frame}
+
+% ------------------------------------------------------------------ 5 EDA
+\eb{Exploratory analysis \textperiodcentered{} training period only}
+\begin{frame}{What the data told us}
+\begin{columns}[T]
+\column{0.5\textwidth}
+\includegraphics[width=\linewidth]{fig_product.png}
+\column{0.48\textwidth}
+\renewcommand{\arraystretch}{1.25}\small
+\begin{tabularx}{\linewidth}{@{}B{2.3cm}L@{}}
+\toprule
+Product mix & Product C is 11\% fraud; low-rate product W is 73\% of payments and holds the most fraud. \\
+Missingness & 414 of 434 columns have gaps, in 24 blocks whose presence changes fraud rates. \\
+No address & 11\% of rows but 37\% of fraud: we built a second account key. \\
+Accounts & Fraud clusters by approximate account (card + address + start day). \\
+\bottomrule
+\end{tabularx}
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------ 6 Features
+\eb{Feature engineering}
+\begin{frame}{107 engineered features, all known at payment time}
+\begin{columns}[T]
+\column{0.56\textwidth}
+\renewcommand{\arraystretch}{1.18}\small
+\begin{tabularx}{\linewidth}{@{}L r@{}}
+\toprule
+Family & Columns \\
+\midrule
+Account history: counts, velocity (1\,h--30\,d), amount deviation, new device/email/address & 48 \\
+Missingness: block flags, counts, profile cluster & 29 \\
+Frequency encoding of cards, addresses, emails, devices & 14 \\
+Amount, time, email provider, device family & 13 \\
+Out-of-time target encoding (\texttt{card2}, email domains) & 3 \\
+\bottomrule
+\end{tabularx}
+\column{0.4\textwidth}
+\card{4.9cm}{{\color{navy}\bfseries Tree table}\ \ {\color{bttblue}\bfseries 537 columns}\\[2pt]\small Raw + engineered; categories and gaps kept. LightGBM, XGBoost.}\\[0.3cm]
+\card{4.9cm}{{\color{navy}\bfseries Neural-net table}\ \ {\color{bttblue}\bfseries 515 columns}\\[2pt]\small Log-scaled, clipped, standardized, one-hot; reduced V set. Logistic regression, MLPs.}
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------ 7 Metrics
+\eb{How we judge}
+\begin{frame}{One ranking score, plus workload numbers}
+\vspace{0.2cm}
+\renewcommand{\arraystretch}{1.3}\small
+\begin{tabularx}{\linewidth}{@{}B{4.4cm}L p{1.8cm}@{}}
+\toprule
+Metric & Plain meaning & Better \\
+\midrule
+Average precision (AP) & Main score: precision averaged over every catch rate. Random = the fraud rate (0.031 validation, 0.0375 holdout) & higher \\
+Fraud caught at a 5\% review budget & Share of fraud cases (and dollars) among the riskiest 5\% of payments & higher \\
+Legitimate alerts per fraud (TFPR) & Good customers flagged for each fraud caught, at a detection target & lower \\
+Recall at 1\% false-positive rate & Fraud caught if only 1\% of good customers may be flagged & higher \\
+\bottomrule
+\end{tabularx}
+\vspace{0.2cm}
+
+\small Differences are checked over 3 random seeds, or with a time-block bootstrap (95\% interval must exclude 0).
+\end{frame}
+
+% ------------------------------------------------------------------ 8 Development
+\eb{Model development \textperiodcentered{} validation}
+\begin{frame}{From a straight line to tuned trees}
+\renewcommand{\arraystretch}{1.08}\small
+\begin{tabularx}{\linewidth}{@{}L r L@{}}
+\toprule
+\textbf{Model} (validation AP, mean of 3 seeds) & \textbf{AP} & \textbf{What changed} \\
+\midrule
+Logistic regression & 0.427 & Two independent pipelines, same ceiling \\
+Neural net, 256--128 & 0.515 & Hidden layers learn feature combinations \\
+\quad + category embeddings & 0.562 & Each card/address/email ID gets its own vector \\
+\quad + fraud weighting (final net) & 0.564 & Within seed noise: no extra gain \\
+XGBoost & 0.613 & Boosted trees \\
+LightGBM, team settings & 0.638 & Leaf-wise trees, native categories \\
+\rowcolor{panel} \textbf{LightGBM, tuned (final)} & \textbf{0.655} & Optuna: beat team settings on 3 of 3 seeds \\
+\bottomrule
+\end{tabularx}
+\vspace{0.12cm}
+
+\small Blends never helped. \textbf{Frozen:} tuned LightGBM, 537 features, alert threshold = riskiest 5\% of validation.
+\end{frame}
+
+% ------------------------------------------------------------------ 9 Holdout
+\eb{Final results \textperiodcentered{} holdout, scored once}
+\begin{frame}{On unseen later payments, the ranking holds}
+\begin{columns}[T]
+\column{0.52\textwidth}
+\includegraphics[width=0.95\linewidth]{fig_ap_val_holdout.png}\\[0.05cm]
+\who{Tuned models drop from validation to holdout: validation chose their settings, and the holdout is later. The holdout number is the honest one.}
+\column{0.45\textwidth}
+\renewcommand{\arraystretch}{1.18}\small
+\begin{tabularx}{\linewidth}{@{}L r r@{}}
+\toprule
+\textbf{Holdout} & \textbf{AP} & \textbf{ROC-AUC}\\
+\midrule
+\rowcolor{panel} \textbf{LightGBM (final)} & \textbf{0.589} & \textbf{0.918} \\
+XGBoost & 0.568 & 0.915 \\
+Neural net (3 seeds) & 0.518 & 0.897 \\
+Logistic regression & 0.472 & 0.883 \\
+\midrule
+Random & 0.038 & 0.500 \\
+\bottomrule
+\end{tabularx}\\[0.25cm]
+\small Tuning carried over: the team-settings LightGBM scores 0.576 on the same holdout.
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------ 10 Workload
+\eb{Final results \textperiodcentered{} what the fraud team would feel}
+\begin{frame}{Two thirds of fraud caught at the frozen threshold}
+\begin{columns}[T]
+\column{0.55\textwidth}
+\includegraphics[width=\linewidth]{fig_capture.png}
+\column{0.42\textwidth}
+\vspace{0.1cm}
+\stat{65\%}{of fraud cases caught (1,447 of 2,213)}\\[0.15cm]
+\stat[bttgreen]{60\%}{of fraud dollars caught}\\[0.15cm]
+\stat[amber]{1.5}{legitimate alerts per fraud (40\% precision)}\\[0.15cm]
+\small Flags 6.1\% of payments, about 170 alerts a day.
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------ 11 History
+\eb{Does temporal context help?}
+\begin{frame}{Account history adds no measurable lift}
+\begin{columns}[T]
+\column{0.53\textwidth}
+\includegraphics[width=\linewidth]{fig_history_ablation.png}
+\column{0.44\textwidth}\small
+Same frozen LightGBM, three column sets, time-block bootstrap on the holdout:\\[0.2cm]
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\linewidth}{@{}L r@{}}
+\toprule
+Comparison & $\Delta$AP [95\% CI] \\
+\midrule
++ account history & $-$0.000 [$-$0.007, 0.007] \\
++ other engineered & +0.010 [0.002, 0.018] \\
+\bottomrule
+\end{tabularx}\\[0.25cm]
+\textbf{\color{navy}Why?} The anonymized \texttt{C} (counts) and \texttt{D} (time-delta) columns already summarize each card's past. The model uses our history features (10\% of SHAP), but as substitutes, not new information.
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------ 12 Segments & time
+\eb{Robustness}
+\begin{frame}{Strong on known accounts, weak on new product-W ones}
+\begin{columns}[T]
+\column{0.5\textwidth}
+\renewcommand{\arraystretch}{1.12}\footnotesize
+\begin{tabularx}{\linewidth}{@{}L r r r@{}}
+\toprule
+\textbf{Holdout segment} & \textbf{Fraud} & \textbf{LGBM} & \textbf{LogReg}\\
+\midrule
+Product C & 14.7\% & 0.75 & 0.70 \\
+Product R & 4.7\% & 0.84 & 0.72 \\
+Product W (77\% of rows) & 2.0\% & \textbf{0.35} & 0.11 \\
+Identity data missing & 2.0\% & 0.36 & 0.13 \\
+Account seen in training & 1.4\% & 0.75 & 0.09 \\
+New account & 3.1\% & \textbf{0.39} & 0.34 \\
+\bottomrule
+\end{tabularx}\\[0.2cm]
+\who{AP within each segment; compare across a row, not down a column.}
+\column{0.47\textwidth}
+\includegraphics[width=\linewidth]{fig_weekly.png}\\
+\small\textbf{\color{navy}No decay} over the holdout weeks. Scores \textbf{rank} well but under-estimate the later fraud rate (0.019 vs 0.038): use them as a ranking.
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------ 13 Misses
+\eb{Error analysis}
+\begin{frame}{Which frauds slip through?}
+\vspace{0.2cm}
+\stat[alert]{766}{frauds missed at the 5\% threshold (35\%), worth \$135k of \$341k}\hfill
+\stat[amber]{65\%}{of misses are product W, with no identity data}\hfill
+\stat{30\%}{of fraud is missed by \emph{both} LightGBM and the neural net}
+\vspace{0.6cm}
+
+\begin{columns}[T]
+\column{0.5\textwidth}
+\card{6.2cm}{{\color{navy}\bfseries The largest misses}\\[3pt]\small All \$1.3k--\$3.1k, product W, no device data, first-time accounts, scored below 0.002. The model sees little more than card, amount and anonymized fields.}
+\column{0.46\textwidth}
+\card{5.7cm}{{\color{navy}\bfseries So the next gain is information}\\[3pt]\small Device and network signals, merchant or item data, shared-email or shared-device links across accounts; a separate model or threshold for product W.}
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------ 14 SHAP
+\eb{Explainability}
+\begin{frame}{Every score comes with its reasons (SHAP)}
+\begin{columns}[T]
+\column{0.5\textwidth}
+\includegraphics[width=\linewidth]{fig_shap_family.png}\\
+\who{Share of total mean $|$SHAP$|$ over 20,000 holdout payments.}
+\column{0.47\textwidth}\small
+\textbf{\color{navy}Top single features:} \texttt{C13} and \texttt{C14} (linked counts), past fraud rate of \texttt{card2}, amount vs.\ the product's typical amount, how common the card group is.\\[0.25cm]
+\textbf{\color{navy}Per payment:} TreeSHAP splits the score into exact per-feature pushes toward fraud or legitimate. The demo shows the top 8 in plain English.\\[0.25cm]
+\textbf{\color{navy}Caution:} SHAP shows what the model \emph{uses}, not what causes fraud, and most strong features are anonymized by the provider.
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------ 15 Demo
+\eb{Prototype}
+\begin{frame}{Live demo: score, explain, set the budget}
+\begin{columns}[T]
+\column{0.5\textwidth}
+\includegraphics[width=0.92\linewidth]{app_score.png}\\
+\who{Live score, risk band and top SHAP reasons.}
+\column{0.5\textwidth}
+\includegraphics[width=0.92\linewidth]{app_queue.png}\\
+\who{Alerts per day, fraud caught and precision at any budget.}
+\end{columns}
+\vspace{0.05cm}
+\small Streamlit app; the frozen model scores real holdout payments. Run: \texttt{streamlit run fraud-system/app/Home.py}
+\end{frame}
+
+% ------------------------------------------------------------------ 16 Limits
+\eb{Limitations \& deployment}
+\begin{frame}{What to keep in mind}
+\begin{columns}[T]
+\column{0.49\textwidth}
+{\color{navy}\bfseries Limitations}\\[3pt]\small
+\begin{itemize}\setlength{\itemsep}{3pt}
+\item One 21-day holdout; validation numbers are optimistic
+\item Labels mark later payments of a fraud account as fraud; seen-account scores benefit
+\item Account keys are approximate; most features anonymized
+\item No demographic data, so fairness cannot be measured
+\end{itemize}
+\column{0.49\textwidth}
+{\color{navy}\bfseries To deploy for real}\\[3pt]\small
+\begin{itemize}\setlength{\itemsep}{3pt}
+\item Compute account features from a streaming store in milliseconds
+\item Recalibrate scores; monitor alert volume, precision and drift
+\item Retrain on analyst-confirmed labels
+\item Set the threshold with the operations team's real capacity
+\end{itemize}
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------ 17 Takeaways
+\eb{Takeaways}
+\begin{frame}{What we can say}
+\vspace{0.25cm}
+\begin{columns}[T]
+\column{0.32\textwidth}\card{3.9cm}{{\color{bttblue}\fontsize{22}{24}\selectfont\bfseries 0.589}\\[4pt]{\color{navy}\bfseries holdout AP, 15$\times$ random}\\[2pt]\small Tuned LightGBM beats XGBoost, a neural net with embeddings and logistic regression on unseen later payments.}
+\column{0.32\textwidth}\card{3.9cm}{{\color{bttgreen}\fontsize{22}{24}\selectfont\bfseries 65\%}\\[4pt]{\color{navy}\bfseries of fraud at a 5\% budget}\\[2pt]\small With 1.5 good-customer alerts per fraud and a threshold that carried over from validation.}
+\column{0.32\textwidth}\card{3.9cm}{{\color{amber}\fontsize{22}{24}\selectfont\bfseries $\pm$0.000}\\[4pt]{\color{navy}\bfseries from account history}\\[2pt]\small Raw C/D columns already hold it. Remaining misses need new information, not a new algorithm.}
+\end{columns}
+\vspace{0.25cm}
+\small All seven success criteria are met: reproducible pipeline, strong baseline, deep-learning model, temporal-context evidence, SHAP explanations, a working prototype and documented limits.
+\end{frame}
+
+% ------------------------------------------------------------------ 18 Thanks
+{\navy
+\begin{frame}[plain]
+\begin{tikzpicture}[remember picture,overlay]
+  \node[anchor=north east] at ([xshift=-0.8cm,yshift=-0.7cm]current page.north east) {\includegraphics[height=1.3cm]{btt_logo_white.pdf}};
+\end{tikzpicture}
+\vspace*{0.6cm}
+{\color{white}\fontsize{28}{32}\selectfont\bfseries Thank you\par}
+{\color{lime}\large Questions?\par}
+\vspace{0.45cm}
+{\color{lime}\scriptsize\bfseries TEAM BANKING 1B}\\[4pt]
+{\color{white}\normalsize Kyaw Thi (Eric) Ha \textperiodcentered{} Salamot Fakoya \textperiodcentered{} Jean Cho \textperiodcentered{} Jennifer Perez-Juarez\\[2pt] Salvador Frias \textperiodcentered{} Susie Marrero \textperiodcentered{} Bianca Blevins}\\[0.6cm]
+{\color{white!70!navy}\scriptsize With thanks to Challenge Advisor Debasmita Das and AI Studio Coach Harshini Donepudi.}
+\end{frame}}
+
+\end{document}

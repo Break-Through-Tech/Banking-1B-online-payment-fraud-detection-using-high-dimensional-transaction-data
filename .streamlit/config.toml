@@ -1,0 +1,21 @@
+# Break Through Tech brand theme (colours from breakthroughtech.org; Montserrat stands in for the licensed Gotham)
+[theme]
+base = "light"
+primaryColor = "#064D73"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F3F6F8"
+textColor = "#002D45"
+linkColor = "#064D73"
+font = "Montserrat:https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap, sans-serif"
+headingFontWeights = [800, 700, 700, 600, 600, 600]
+baseRadius = "small"
+chartCategoricalColors = ["#064D73", "#70B77E", "#C77700", "#8A99A6", "#C1F400", "#002D45"]
+
+[theme.sidebar]
+backgroundColor = "#002D45"
+secondaryBackgroundColor = "#064D73"
+textColor = "#FFFFFF"
+primaryColor = "#C1F400"
+
+[server]
+headless = true

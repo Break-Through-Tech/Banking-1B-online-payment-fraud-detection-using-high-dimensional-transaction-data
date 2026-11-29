@@ -1,0 +1,63 @@
+% Break Through Tech slide theme for Banking 1B (final presentation, December 2026).
+% Colours from breakthroughtech.org; Montserrat stands in for the brand's licensed Gotham typeface.
+\usepackage[defaultfam,tabular,lining,scale=0.88]{montserrat}
+\usepackage[T1]{fontenc}
+\usepackage{booktabs,tabularx,array,colortbl,graphicx,tikz,xcolor}
+\usetikzlibrary{positioning,arrows.meta,calc}
+
+\definecolor{lime}{HTML}{C1F400}
+\definecolor{limedark}{HTML}{AEDC00}
+\definecolor{bttblue}{HTML}{064D73}
+\definecolor{navy}{HTML}{002D45}
+\definecolor{bttgreen}{HTML}{70B77E}
+\definecolor{body}{HTML}{1F3A4D}
+\definecolor{muted}{HTML}{5F7383}
+\definecolor{panel}{HTML}{F1F4F6}
+\definecolor{rule}{HTML}{D5DDE3}
+\definecolor{alert}{HTML}{B3261E}
+\definecolor{amber}{HTML}{C77700}
+
+\setbeamercolor{background canvas}{bg=white}
+\setbeamercolor{normal text}{fg=body}
+\setbeamercolor{frametitle}{fg=navy}
+\setbeamercolor{structure}{fg=bttblue}
+\setbeamercolor{alerted text}{fg=bttblue}
+\setbeamercolor{itemize item}{fg=bttblue}
+\setbeamercolor{enumerate item}{fg=bttblue}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize item}{\raisebox{0.15em}{\textcolor{limedark}{\rule{0.45em}{0.45em}}}}
+\setbeamertemplate{itemize subitem}{\raisebox{0.2em}{\textcolor{bttblue}{\rule{0.3em}{0.3em}}}}
+\setbeamerfont{frametitle}{size=\Large,series=\bfseries}
+\setlength{\leftmargini}{1.1em}
+\hyphenpenalty=10000 \exhyphenpenalty=10000
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{B}[1]{>{\raggedright\arraybackslash\bfseries}p{#1}}
+
+% Section label above each title, lime bar to the left of the title
+\newcommand{\eyebrow}{}
+\newcommand{\eb}[1]{\renewcommand{\eyebrow}{#1}}
+\setbeamertemplate{frametitle}{%
+  \vspace*{0.45cm}%
+  \begin{tikzpicture}[remember picture,overlay]
+    \fill[lime] ([xshift=0cm,yshift=-0.42cm]current page.north west) rectangle ++(0.32cm,-1.25cm);
+  \end{tikzpicture}%
+  {\color{bttblue}\scriptsize\bfseries\MakeUppercase{\eyebrow}\par}\vspace{0.08cm}%
+  {\usebeamerfont{frametitle}\usebeamercolor[fg]{frametitle}\insertframetitle\par}\vspace{0.15cm}%
+}
+\setbeamertemplate{footline}{%
+  \begin{tikzpicture}[remember picture,overlay]
+    \node[anchor=south west,inner sep=0] at ([xshift=0.55cm,yshift=0.3cm]current page.south west)
+      {\includegraphics[height=0.45cm]{brand/btt_logo.pdf}};
+    \node[anchor=south east,font=\tiny,text=muted] at ([xshift=-0.55cm,yshift=0.35cm]current page.south east)
+      {Banking 1B \textperiodcentered{} Online Payment Fraud Detection \quad \textbf{\insertframenumber}};
+  \end{tikzpicture}}
+
+% Building blocks
+\newcommand{\stat}[3][bttblue]{\begin{minipage}[t]{3.9cm}{\color{#1}\fontsize{25}{28}\selectfont\bfseries #2}\\[2pt]{\small\raggedright\color{body}#3\par}\end{minipage}}
+\newcommand{\card}[3][panel]{\begin{tikzpicture}\node[fill=#1,rounded corners=2pt,inner sep=8pt,text width=#2,align=left]{#3};
+  \fill[lime] ($(current bounding box.north west)$) rectangle ++(#2+16pt,-3pt);\end{tikzpicture}}
+\newcommand{\who}[1]{{\color{muted}\scriptsize #1}}
+
+% Full-bleed navy slide (title, section breaks): wrap the frame in a group
+%   {\navy \begin{frame}[plain] ... \end{frame}}
+\newcommand{\navy}{\setbeamercolor{background canvas}{bg=navy}\setbeamertemplate{footline}{}\color{white}}

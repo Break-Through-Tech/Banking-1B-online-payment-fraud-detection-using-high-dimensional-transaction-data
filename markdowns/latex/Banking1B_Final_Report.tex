@@ -1,0 +1,365 @@
+% Banking 1B final report (December 2026). Build: tectonic Banking1B_Final_Report.tex
+\documentclass[11pt]{article}
+\usepackage[letterpaper,margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{newtxtext,newtxmath}
+\usepackage{microtype,booktabs,tabularx,array,graphicx,caption,enumitem,xcolor,amsmath,multirow}
+\usepackage[hidelinks]{hyperref}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\graphicspath{{report_figs/}}
+\captionsetup{font=small,labelfont=bf,labelsep=period}
+\setlist{itemsep=1pt,topsep=3pt}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\renewcommand{\arraystretch}{1.12}
+\setlength{\parskip}{0.35em}
+
+\begin{document}
+
+% ------------------------------------------------------------------ title block
+\begin{center}
+{\LARGE\bfseries Online Payment Fraud Detection Using\\[2pt] High-Dimensional Transaction Data\par}
+\vspace{0.9em}
+{\large Final Report \textperiodcentered{} Banking 1B \textperiodcentered{} Break Through Tech AI Studio, Fall 2026\par}
+\vspace{1.0em}
+{\normalsize
+Kyaw Thi (Eric) Ha \quad Salamot Fakoya \quad Jean Cho \quad Jennifer Perez-Juarez\\[2pt]
+Salvador Frias \quad Susie Marrero \quad Bianca Blevins\par}
+\vspace{0.6em}
+{\small\itshape Break Through Tech AI Studio Fellows\par}
+\vspace{0.6em}
+{\small
+\begin{tabular}{@{}r@{\ }l@{}}
+Challenge Advisor: & Debasmita Das\\
+AI Studio Coach: & Harshini Donepudi\\
+\end{tabular}\par}
+\vspace{0.6em}
+{\small December 2026\par}
+\end{center}
+
+\begin{abstract}
+\noindent Fraud detection must rank rare fraudulent payments above legitimate ones on data from the future, at a review workload a fraud team can handle. Using the 590,540 labeled transactions of the public IEEE-CIS dataset, we built a leakage-safe pipeline with a chronological 80/10/10 split, two engineered feature tables (537 and 515 columns) that include approximate account histories, and a controlled comparison of logistic regression, XGBoost, LightGBM and multilayer perceptrons with categorical embeddings. All choices were made on the validation period; the final 10\% of transactions was scored once. The tuned LightGBM model reached an average precision (AP) of 0.589 on the holdout (fraud rate 3.75\%), ahead of XGBoost (0.568), the best neural network (0.518 $\pm$ 0.003 over three seeds) and logistic regression (0.472). At an alert threshold fixed on validation to review 5\% of payments, it caught 65\% of fraud cases and 60\% of fraud dollars with 1.5 legitimate alerts per fraud caught. Explicit account-history features did not improve the model beyond the raw and other engineered features ($\Delta$AP $-$0.000, 95\% CI $-$0.007 to 0.007), because the anonymized count and time-delta columns already encode account history. Remaining errors concentrate in first-time, product-W transactions without identity data. TreeSHAP explanations and a Streamlit prototype make every score inspectable.
+\end{abstract}
+
+\vspace{0.3em}
+\noindent\textbf{Keywords:} fraud detection, class imbalance, gradient boosting, neural networks, chronological validation, SHAP.
+
+% ------------------------------------------------------------------
+\section{Introduction}
+
+Card-not-present payments are approved or declined in milliseconds, and the fraud system behind each decision must balance two costs: fraud that is approved, and legitimate customers who are blocked or sent to manual review. Because fraud is rare, a model can look accurate while catching almost none of it, and because fraud patterns shift, a model that looks strong on data from the past can fail on data from the future~\cite{dalpozzolo}.
+
+This project asked whether transaction history and behavioral context improve online payment fraud detection, using the public IEEE-CIS Fraud Detection dataset~\cite{ieeecis}. Over one semester the team built a reproducible pipeline: exploratory analysis, leakage-safe feature engineering, conventional and deep-learning models evaluated on a chronological split, a single final test on an untouched holdout period, SHAP explanations of individual scores, and a Streamlit prototype that scores sample transactions.
+
+Our contributions are:
+\begin{enumerate}
+\item A team EDA that explains where fraud concentrates (product, account, missing-data pattern) and motivates the features.
+\item Two model-ready feature tables (537 columns for tree models, 515 for linear and neural models) built only from information available before each transaction, including approximate account histories.
+\item A controlled comparison of logistic regression, XGBoost, LightGBM and small neural networks with categorical embeddings, all scored by the same evaluation function on the same rows.
+\item A final, frozen model evaluated once on a holdout period, with operating-point, segment, time-stability, calibration and error analyses.
+\item Per-transaction explanations and an interactive prototype for analysts.
+\end{enumerate}
+
+% ------------------------------------------------------------------
+\section{Data}
+
+The IEEE-CIS dataset, released by Vesta Corporation through Kaggle, contains 590,540 labeled card-not-present transactions and 506,691 unlabeled test transactions. A transaction table (amount, product code, card fields, address, email domains, and anonymized groups \texttt{C1}--\texttt{C14} counts, \texttt{D1}--\texttt{D15} time deltas, \texttt{M1}--\texttt{M9} match flags and \texttt{V1}--\texttt{V339} Vesta features) is joined on \texttt{TransactionID} to an identity table (device, browser, network fields \texttt{id\_01}--\texttt{id\_38}) that exists for only about a quarter of transactions. After joining, each transaction has 434 columns. Time is given only as \texttt{TransactionDT}, a number of seconds from an unknown reference, so the labeled data spans about 182 days with no calendar dates. The target, \texttt{isFraud}, follows the provider's rule that once a transaction is reported as fraud, later transactions linked to the same account are also labeled fraud.
+
+Because the Kaggle test labels are not public, all evaluation uses the labeled data, split by time (Figure~\ref{fig:split}).
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[x=1.15cm]
+  \fill[black!70] (0,0) rectangle (8,0.55); \node[white,font=\small\bfseries] at (4,0.275) {Train: 472,432 transactions (days 1--141)};
+  \fill[black!40] (8.05,0) rectangle (9.05,0.55); \node[font=\scriptsize\bfseries] at (8.55,0.275) {Valid.};
+  \fill[black!15] (9.1,0) rectangle (10.1,0.55); \node[font=\scriptsize\bfseries] at (9.6,0.275) {Hold.};
+  \draw[-{Stealth}] (0,-0.25) -- (10.1,-0.25) node[right,font=\scriptsize] {time};
+  \node[font=\scriptsize,anchor=north east,align=right] at (10.1,-0.4) {Validation: 59,054 (days 141--161) \quad Holdout: 59,054 (days 161--182)};
+\end{tikzpicture}
+\caption{Chronological split of the 590,540 labeled transactions: 80\% train, 10\% validation for every modeling choice, and a final 10\% holdout scored once.}
+\label{fig:split}
+\end{figure}
+
+% ------------------------------------------------------------------
+\section{Exploratory Data Analysis}
+
+The EDA used only the training period, so no pattern was found by looking at later data. Its findings shaped every later step.
+
+\paragraph{Fraud is rare and drifts.} 3.51\% of training transactions are fraud (16,599 of 472,432). A model that always predicts ``legitimate'' would be 96.5\% accurate and useless, so we rank models by precision--recall metrics. The fraud rate also rises over time (2.39\% in days 1--25, 3.88\% after), mostly from changes within products rather than product mix, which confirmed that a random split would overstate performance.
+
+\paragraph{Product matters.} Figure~\ref{fig:product} shows fraud rates by product code. Product C has the highest rate (11.3\%), while product W, about three quarters of all transactions, has a low rate (about 2\%) but holds roughly 43\% of all fraud. Many apparent effects (email domain, device, email match) turn out to be product mix once examined within products.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.66\linewidth]{fig_product.pdf}
+\caption{Fraud rate by product code in the training period, with each product's share of transactions. Dotted line: overall fraud rate.}
+\label{fig:product}
+\end{figure}
+
+\paragraph{Missingness is a signal.} 414 of 434 columns contain missing values, and they go missing in 24 blocks of columns that are empty on exactly the same rows. Whether a block is present changes the fraud rate: \texttt{D7} (94\% missing) is 15.0\% fraud when present against 2.7\% when missing, and transactions with identity data are 7.6\% fraud against 2.1\% without. Transactions with no billing address are 11.4\% of rows but 36.9\% of fraud. We therefore kept missing values rather than imputing them for tree models, and added explicit missingness features.
+
+\paragraph{Other signals.} Fraud peaks in the low-volume hours 5--10 in every product. Credit cards are riskier than debit within the two products that hold most fraud. Near-duplicate \texttt{V} columns are common: within missingness blocks, 129 of 339 are near-duplicates ($|r|>0.95$).
+
+\paragraph{Fraud clusters by account.} The data has no customer ID, but \texttt{card1} + \texttt{addr1} + (day $-$ \texttt{D1}) approximates one (the day minus \texttt{D1} estimates when the card was first used). Among repeat accounts, 89\% of fraud sits in accounts that are at least half fraud, and 41.7\% of validation transactions come from an account already seen in training. This motivated account-history features, and also warned that part of the signal is the dataset's account-level labeling rule.
+
+% ------------------------------------------------------------------
+\section{Experimental Design}
+
+\paragraph{Split and leakage control.} Rows are ordered by \texttt{TransactionDT}; the first 80\% train every model, the next 10\% (validation) is used for early stopping, feature and setting choices and the alert threshold, and the last 10\% (holdout) was not loaded by any notebook until the final model was frozen. Every fitted transformation (encodings, clipping, scaling, vocabularies) is learned on training rows only. History features use strictly earlier transactions. Raw time, the target and the account key itself are excluded from model inputs and checked by assertion. A shuffled-label test (train on permuted labels) gave validation AP 0.033 against a 0.031 fraud rate, i.e.\ no leakage through the label-free features.
+
+\paragraph{Metrics.} The primary metric is \emph{average precision} (AP), the area under the precision--recall curve; a random ranking scores the fraud rate (0.031 on validation), which makes AP more informative than ROC-AUC under heavy imbalance~\cite{saito}. We also report ROC-AUC, the Kolmogorov--Smirnov statistic (KS), recall at a 1\% false-positive rate, the \emph{true-false-positive ratio} (TFPR, legitimate alerts per fraud caught) at fixed detection rates, and the share of fraud cases and fraud dollars captured when analysts review the riskiest 5\% of transactions. All numbers come from one shared \texttt{evaluate()} function.
+
+\paragraph{Uncertainty.} Model differences are compared over three random seeds where possible, and with a time-block bootstrap: the period is cut into 100 consecutive blocks, which are resampled 300 times, and a difference is called real only if its 95\% interval excludes zero. Blocks preserve the dependence between neighboring transactions of the same account.
+
+% ------------------------------------------------------------------
+\section{Feature Engineering}
+
+The final feature notebook combined the team's ideas into two tables (Table~\ref{tab:features}).
+
+\begin{table}[h]
+\centering\small
+\caption{Feature families. All engineered features use training-period statistics or strictly earlier transactions.}
+\label{tab:features}
+\begin{tabularx}{\linewidth}{@{}l r L@{}}
+\toprule
+Family & Columns & Description \\
+\midrule
+Original columns & 430 & Amount, product, card, address, email, C, D, M, V, identity fields \\
+Missingness & 29 & One flag per missing block, missing counts, missing-profile cluster \\
+Frequency encoding & 14 & How common each card, address, email or device value is in training \\
+Target encoding & 3 & Out-of-time fraud rate for \texttt{card2} and email domains (smoothed, fold-based) \\
+Account history & 48 & For two approximate account keys (card + address; card + email): prior count, mean amount, time since previous, distinct devices/emails, velocity over 1\,h/24\,h/7\,d/30\,d, amount deviation, repeated amounts, first-time device/email/address \\
+Amount, time, device & 13 & Log amount, amount vs product median, sub-cent amounts, hour and weekday (cyclical), email provider, device family, identity present \\
+\midrule
+Tree table & 537 & Categories kept as categories, missing values kept \\
+Neural-net table & 515 & Log-scaled, clipped, standardized, one-hot for small categories, reduced V set \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Two approximate account keys are used: \emph{k1} = \texttt{card1} + \texttt{addr1} + estimated start day, and \emph{k2} = \texttt{card1} + purchaser email domain + estimated start day, the second covering transactions with no billing address. The \texttt{V} columns were reduced to 210 for the neural-net table by dropping near-duplicates within blocks.
+
+% ------------------------------------------------------------------
+\section{Models}
+
+\paragraph{Logistic regression.} An $L_2$-regularized linear model on the neural-net table ($C=0.1$, balanced class weights), the transparent baseline. A second, independent pipeline with its own preprocessing reached the same AP (0.428), suggesting this is close to the ceiling for a linear model on these features.
+
+\paragraph{Gradient-boosted trees.} LightGBM~\cite{lightgbm} and XGBoost~\cite{xgboost} on the tree table, with early stopping on validation AP. The team's LightGBM settings are 63 leaves, at least 100 rows per leaf, 80\% row and 50\% column subsampling, learning rate 0.05. XGBoost works best with categories as integer codes (depth 6, learning rate 0.05).
+
+\paragraph{Neural networks.} Multilayer perceptrons on the neural-net table: 256 and 128 ReLU units with batch normalization and dropout, Adam, mini-batches of 2,048, early stopping on validation AP. Thirteen high-cardinality columns (card and address codes, email domains, browser, OS, device) are fed through learned \emph{embeddings}~\cite{guo}, so each frequent ID gets its own vector instead of being treated as a number. Variants tested the effect of hidden layers, size, class weighting and embeddings.
+
+\paragraph{Final-stage procedure.} (1) A 20-trial Optuna~\cite{optuna} search over LightGBM settings on validation; tuned settings were adopted only if they beat the team's settings on all three paired seeds. (2) The network combining embeddings and fraud weighting was compared with embeddings alone over three seeds. (3) The selected models and a threshold at the 5\% review budget were frozen. (4) Every frozen model scored the holdout once.
+
+% ------------------------------------------------------------------
+\section{Results}
+
+\subsection{Development results (validation)}
+
+Table~\ref{tab:dev} summarizes the development path on the validation period. Two independently built logistic regressions reached the same AP (0.427--0.428). A network with zero hidden layers trained with the neural-network loop matched logistic regression (0.438), so the gains from hidden layers (0.515 for a 256--128 network) are attributable to non-linearity. Embeddings for thirteen high-cardinality columns were the largest single improvement for the network (+0.047). Adding fraud weighting on top gave no measurable further gain (0.564 $\pm$ 0.003 against 0.562 $\pm$ 0.004). Gradient-boosted trees were clearly stronger; XGBoost trailed LightGBM by about 0.02--0.03 AP. In November, rank-average blends of LightGBM with the network or with XGBoost never beat LightGBM alone.
+
+The Optuna search found settings with more leaves (98), fewer rows per leaf (46), more row sampling (92\%) and lighter regularization. At learning rate 0.05 these beat the team's settings on all three paired seeds (+0.026, +0.014, +0.011; mean 0.655 against 0.638), clearing the seed spread of about $\pm$0.006, so they were adopted. The frozen model is the seed-0 tuned LightGBM (3,141 trees, 537 features), with a review threshold at the 95th percentile of validation scores (score $\ge$ 0.0081) and a ``high risk'' line at the 99th percentile.
+
+\begin{table}[h]
+\centering\small
+\caption{Validation results (AP; mean $\pm$ standard deviation over three seeds where given). Random ranking scores 0.031.}
+\label{tab:dev}
+\begin{tabularx}{\linewidth}{@{}L r@{}}
+\toprule
+Model & Validation AP \\
+\midrule
+Logistic regression (neural-net table, $C=0.1$) & 0.427 \\
+MLP, no hidden layer (control) & 0.438 \\
+MLP 256--128 & 0.515 $\pm$ 0.005 \\
+MLP 256--128 + embeddings & 0.562 $\pm$ 0.004 \\
+MLP 256--128 + embeddings + fraud weighting (selected network) & 0.564 $\pm$ 0.003 \\
+XGBoost, integer-coded categories & 0.613 (3 seeds, November) \\
+LightGBM, team settings & 0.638 $\pm$ 0.006 \\
+\textbf{LightGBM, tuned (final)} & \textbf{0.655 $\pm$ 0.002} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Final results (holdout, scored once)}
+
+Table~\ref{tab:holdout} and Figure~\ref{fig:pr} report the single holdout evaluation. The ranking of model families is identical to validation. The final LightGBM reaches AP 0.589 (15.7 times the 0.0375 random baseline), ROC-AUC 0.918, recall 51.5\% at a 1\% false-positive rate, and captures 61.5\% of fraud cases and 55.8\% of fraud dollars in the riskiest 5\% of payments. The tuning gain carried over: the team-settings model scores 0.576 on the same holdout.
+
+All tuned models lose 0.04--0.07 AP between validation and holdout (Figure~\ref{fig:apshift}), as expected when validation has guided early stopping and settings and the test period is later. Logistic regression, with little to over-fit, rises from 0.427 to 0.472, partly because the holdout's higher fraud rate (3.75\% against 3.13\%) raises every model's AP baseline. The holdout figure, not the validation figure, is our estimate of future performance.
+
+\begin{table}[h]
+\centering\small
+\caption{Holdout results (59,054 transactions, 2,213 frauds, scored once). TFPR = legitimate alerts per fraud caught at the stated detection rate. Neural network: seed 0; AP over three seeds 0.518 $\pm$ 0.003.}
+\label{tab:holdout}
+\begin{tabular}{@{}l rrrrrr@{}}
+\toprule
+Model & AP & ROC-AUC & KS & Recall@1\%FPR & TFPR@80\% & Fraud in top 5\% \\
+\midrule
+\textbf{LightGBM (final)} & \textbf{0.589} & \textbf{0.918} & \textbf{0.682} & \textbf{51.5\%} & \textbf{3.90} & \textbf{61.5\%} \\
+XGBoost & 0.568 & 0.915 & 0.676 & 47.7\% & 4.08 & 59.4\% \\
+Neural network + embeddings & 0.519 & 0.897 & 0.623 & 43.0\% & 5.85 & 57.0\% \\
+Logistic regression & 0.472 & 0.883 & 0.610 & 37.1\% & 6.32 & 51.2\% \\
+\midrule
+LightGBM, no account history & 0.589 & 0.916 & 0.678 & 50.1\% & 3.96 & 61.1\% \\
+LightGBM, raw columns only & 0.580 & 0.913 & 0.666 & 49.9\% & 4.47 & 60.9\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\begin{minipage}[t]{0.52\linewidth}\centering
+\includegraphics[width=\linewidth]{fig_pr_holdout.pdf}
+\caption{Precision--recall curves on the holdout.}
+\label{fig:pr}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.45\linewidth}\centering
+\includegraphics[width=\linewidth]{fig_ap_val_holdout.pdf}
+\caption{AP on validation and holdout.}
+\label{fig:apshift}
+\end{minipage}
+\end{figure}
+
+\subsection{Does account history help?}
+
+Success criterion 4 asks whether temporal context improves detection over static features. We refit the frozen LightGBM settings on three nested column sets (Figure~\ref{fig:hist}) and compared them with the time-block bootstrap. On the holdout, the full model minus the model without account history is $-$0.0004 AP (95\% CI $-$0.007 to $+$0.007; validation $-$0.0006, CI $-$0.009 to $+$0.008). The non-history engineered features, in contrast, add $+$0.010 over raw columns (CI $+$0.002 to $+$0.018; validation $+$0.011, CI $+$0.004 to $+$0.019).
+
+Explicit account history therefore adds no measurable signal to the tree model. The model does use the history features (about 10\% of total SHAP attribution, Section~\ref{sec:explain}), but as substitutes: the anonymized \texttt{C} columns are counts over linked entities and the \texttt{D} columns are time deltas since earlier events, so the raw data already summarizes each card's past. For a linear model, the November experiments likewise found only $+$0.002 AP from history features.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.6\linewidth]{fig_history_ablation.pdf}
+\caption{LightGBM with the frozen settings on nested column sets: raw columns, plus non-history engineered features, plus account history (final).}
+\label{fig:hist}
+\end{figure}
+
+\subsection{Alert workload}
+
+The review threshold frozen on validation flagged 6.1\% of holdout payments (more than the intended 5\%, because the holdout contains more fraud). It caught 1,447 of 2,213 frauds (65.4\%) and 60.3\% of fraud dollars at 40.2\% precision, i.e.\ 1.49 legitimate alerts per fraud caught, or about 171 alerts per day. Table~\ref{tab:ops} shows the cost of higher detection targets: catching 90\% of fraud requires about 8 legitimate alerts per fraud, within the advisor's rough 10:1 guide, but means reviewing 30\% of payments. Figure~\ref{fig:capture} shows that every model's capture curve flattens beyond about 10\% reviewed.
+
+\begin{table}[h]
+\centering\small
+\caption{Final model operating points: legitimate alerts per fraud caught (TFPR) and share of payments reviewed, by detection target.}
+\label{tab:ops}
+\begin{tabular}{@{}l rrrrr@{}}
+\toprule
+Detection target & 50\% & 60\% & 70\% & 80\% & 90\% \\
+\midrule
+TFPR, validation & 0.23 & 0.52 & 1.24 & 2.84 & 8.36 \\
+TFPR, holdout & 0.45 & 1.10 & 2.02 & 3.90 & 8.01 \\
+Share reviewed, holdout & 2.7\% & 4.7\% & 7.9\% & 14.7\% & 30.4\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.62\linewidth]{fig_capture.pdf}
+\caption{Share of holdout fraud caught as a function of the share of payments reviewed (riskiest first). Vertical line: the threshold frozen on validation.}
+\label{fig:capture}
+\end{figure}
+
+% ------------------------------------------------------------------
+\section{Explainability}
+
+\label{sec:explain}
+LightGBM computes exact TreeSHAP values~\cite{shap,treeshap}: for each transaction, per-feature contributions that, with a base value, sum to the model's log-odds score. Averaged over 20,000 holdout transactions (Figure~\ref{fig:shap}), the anonymized \texttt{V} features carry 21\% of total attribution, \texttt{C} counts 15\%, card, address, email and amount fields 12\%, account history 10\%, \texttt{D} time deltas 10\%, other engineered features (amount relative to the product median, sub-cent amounts) 9\%, frequency encodings 7\%, identity and device fields 6\%, and target encoding and \texttt{M} match checks 4\% each. The strongest single features are \texttt{C13}, the out-of-time fraud rate of \texttt{card2}, the amount relative to the product's median, the frequency of \texttt{card1} and \texttt{C14}.
+
+Individual explanations are readable even when features are anonymized. The highest-scoring caught fraud is driven by high \texttt{V149} and \texttt{V156} values and unusual \texttt{C13}/\texttt{C11} counts. The largest missed fraud had an amount 40 times its product's median, which raised its score, but not nearly enough to cross the threshold. Two cautions apply: SHAP describes what the model uses, not what causes fraud, and correlated features share credit; \texttt{te\_card2} ranks second although removing target encoding did not reduce AP in development.
+
+\begin{figure}[h]
+\centering
+\begin{minipage}[t]{0.55\linewidth}\centering
+\includegraphics[width=\linewidth]{fig_shap_top.pdf}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.43\linewidth}\centering
+\includegraphics[width=\linewidth]{fig_shap_family.pdf}
+\end{minipage}
+\caption{Global SHAP importance on the holdout. Left: 15 strongest features (mean $|$SHAP$|$, log-odds). Right: share of total attribution by feature family.}
+\label{fig:shap}
+\end{figure}
+
+% ------------------------------------------------------------------
+\section{Robustness and Error Analysis}
+
+\paragraph{Segments.} Table~\ref{tab:seg} compares models within holdout segments (AP is comparable across models within a row, not across rows, since base rates differ). The weakest segment is product W (77\% of rows, AP 0.35), which overlaps almost entirely with transactions lacking identity data (0.36). The largest contrast is between accounts seen in training (AP 0.75) and new accounts (0.39). Logistic regression scores only 0.09 on seen accounts, so the trees' advantage there comes from memorizing account-level patterns through card, address and encoding features. This is consistent with the dataset's labeling rule, and it means performance on genuinely new fraud is closer to the new-account figure.
+
+\begin{table}[h]
+\centering\small
+\caption{Holdout AP by segment (segments with at least 30 frauds).}
+\label{tab:seg}
+\begin{tabular}{@{}ll rr rrr@{}}
+\toprule
+Segment & Level & Rows & Fraud rate & LightGBM & Neural net & Logistic \\
+\midrule
+Product & C & 6,481 & 14.7\% & 0.748 & 0.695 & 0.701 \\
+ & H & 1,772 & 6.3\% & 0.527 & 0.521 & 0.449 \\
+ & R & 2,938 & 4.7\% & 0.837 & 0.799 & 0.715 \\
+ & S & 2,437 & 4.6\% & 0.660 & 0.604 & 0.616 \\
+ & W & 45,426 & 2.0\% & 0.352 & 0.277 & 0.115 \\
+Identity data & present & 13,409 & 9.7\% & 0.735 & 0.691 & 0.678 \\
+ & missing & 45,645 & 2.0\% & 0.364 & 0.285 & 0.130 \\
+Account (k1) & seen in training & 21,844 & 1.4\% & 0.754 & 0.594 & 0.090 \\
+ & new & 30,710 & 3.1\% & 0.391 & 0.341 & 0.339 \\
+ & no key (no address) & 6,500 & 14.7\% & 0.746 & 0.693 & 0.696 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Time.} Weekly AP did not decay across the holdout: it rose from 0.55 to 0.62 over the three full weeks while the fraud rate rose from 3.4\% to 4.2\% (Figure~\ref{fig:time}).
+
+\paragraph{Calibration.} The model ranks well but under-estimates risk in the later period: the mean holdout score is 0.019 against an observed fraud rate of 0.0375, and the top decile predicts 0.18 against 0.28 observed (Figure~\ref{fig:time}, right). Scores should therefore be used as a ranking with thresholds, as in the prototype, or recalibrated on recent labeled data before being read as probabilities.
+
+\begin{figure}[h]
+\centering
+\begin{minipage}[t]{0.56\linewidth}\centering
+\includegraphics[width=\linewidth]{fig_weekly.pdf}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.4\linewidth}\centering
+\includegraphics[width=\linewidth]{fig_calibration.pdf}
+\end{minipage}
+\caption{Left: weekly AP of the final model on validation (light) and holdout (dark) weeks. Right: calibration by score decile on the holdout (log scales).}
+\label{fig:time}
+\end{figure}
+
+\paragraph{Error analysis.} At the frozen threshold the model misses 766 frauds (34.6\%) worth \$135k of \$341k (39.7\%). Product W accounts for 65\% of misses (miss rate 55\%), and missed frauds overwhelmingly lack identity data (miss rate 55\%) and come from new accounts (52\%). The ten largest missed amounts (\$1.3k--\$3.1k) are all product-W, no-identity transactions, nine from first-time accounts, with scores below 0.0013. 670 frauds (30\%) are missed by both LightGBM and the neural network at their own 5\% thresholds, which points to missing information rather than model choice.
+
+% ------------------------------------------------------------------
+\section{Prototype}
+
+The Streamlit prototype (\texttt{fraud-system/}) loads the frozen LightGBM model and real holdout transactions. An analyst can (i) draw a fraud or legitimate transaction and see its live score, risk band (\emph{Low}, \emph{Review} above the 5\% threshold, \emph{High} above the 1\% threshold, both set on validation) and its top SHAP reasons in plain English; (ii) slide a review budget and see alerts per day, fraud caught, precision, legitimate alerts per fraud and fraud dollars caught on the holdout; and (iii) compare models, segments and weekly stability. The model file and a 3,000-transaction demo sample are committed so the app runs without the full dataset and can be hosted on Streamlit Community Cloud.
+
+% ------------------------------------------------------------------
+\section{Limitations, Leakage Risks and Deployment Considerations}
+
+\begin{itemize}
+\item \textbf{Validation reuse.} Validation chose early-stopping points, settings and thresholds, so validation scores are optimistic; the holdout numbers are the honest estimate, but come from a single 21-day period.
+\item \textbf{Label construction.} The provider labels later transactions on a fraud-reported account as fraud. Account-history features and seen-account effects partly exploit this rule, so performance on genuinely new fraud is lower than the averages suggest (see the seen/new account segment).
+\item \textbf{Approximate accounts.} The account keys rely on the masked \texttt{D1} field and on card and address codes shared by many people; they can merge or split real accounts.
+\item \textbf{Anonymized features.} Most strong predictors (\texttt{C}, \texttt{D}, \texttt{V}, \texttt{M}) have unknown meanings, which limits the plain-language value of explanations and makes it impossible to audit them for proxies of protected attributes. No demographic data exists, so fairness could not be measured.
+\item \textbf{Drift.} Fraud rates and product mix shift over the six months; a deployed model needs drift monitoring and regular retraining, ideally on analyst-confirmed labels.
+\item \textbf{Deployment.} Real-time use would need features computed from a streaming account store in milliseconds, a fallback for transactions with no history, threshold review with the fraud operations team's actual capacity, and monitoring of alert volume and precision.
+\end{itemize}
+
+% ------------------------------------------------------------------
+\section{Conclusion and Future Work}
+
+We built and evaluated a complete, leakage-safe fraud-detection pipeline on the IEEE-CIS data and met all seven success criteria of the project brief. A tuned LightGBM model is the clear choice: on a holdout period scored once, it reached AP 0.589 and caught 65\% of fraud at a 5\% review budget with 1.5 legitimate alerts per fraud caught, ahead of XGBoost, an embedding-based neural network and logistic regression. Small neural networks benefited substantially from categorical embeddings but did not reach the trees, and blending did not help. Explicit account-history features did not add signal beyond the dataset's own count and time-delta columns. Every score can be explained with TreeSHAP and explored in a Streamlit prototype.
+
+The most valuable next steps follow from the error analysis: new information for first-time, product-W transactions without device data (device and network signals, merchant or item data, links between accounts through shared emails or devices); a segment-specific model or threshold for product W; recalibration and drift monitoring; and evaluation against genuinely new accounts as the primary target. Sequence models over account histories remain untested, but given the history ablation, they should be weighed against these information gains.
+
+% ------------------------------------------------------------------
+\section*{Acknowledgements}
+We thank our Challenge Advisor, Debasmita Das, for guidance on fraud metrics and operating targets; our AI Studio Coach, Harshini Donepudi, for support throughout the semester; and Break Through Tech AI Studio for making this project possible. We also thank Vesta Corporation, the IEEE Computational Intelligence Society and Kaggle for releasing the data.
+
+\begin{thebibliography}{9}\small
+\bibitem{ieeecis} IEEE Computational Intelligence Society and Vesta Corporation. \emph{IEEE-CIS Fraud Detection}. Kaggle competition, 2019. \url{https://www.kaggle.com/competitions/ieee-fraud-detection}.
+\bibitem{lightgbm} G.~Ke, Q.~Meng, T.~Finley, T.~Wang, W.~Chen, W.~Ma, Q.~Ye, and T.-Y.~Liu. LightGBM: A highly efficient gradient boosting decision tree. In \emph{Advances in Neural Information Processing Systems 30}, 2017.
+\bibitem{xgboost} T.~Chen and C.~Guestrin. XGBoost: A scalable tree boosting system. In \emph{Proceedings of the 22nd ACM SIGKDD Conference}, 2016.
+\bibitem{shap} S.~M.~Lundberg and S.-I.~Lee. A unified approach to interpreting model predictions. In \emph{Advances in Neural Information Processing Systems 30}, 2017.
+\bibitem{treeshap} S.~M.~Lundberg, G.~Erion, H.~Chen, et al. From local explanations to global understanding with explainable AI for trees. \emph{Nature Machine Intelligence}, 2(1):56--67, 2020.
+\bibitem{optuna} T.~Akiba, S.~Sano, T.~Yanase, T.~Ohta, and M.~Koyama. Optuna: A next-generation hyperparameter optimization framework. In \emph{Proceedings of the 25th ACM SIGKDD Conference}, 2019.
+\bibitem{saito} T.~Saito and M.~Rehmsmeier. The precision-recall plot is more informative than the ROC plot when evaluating binary classifiers on imbalanced datasets. \emph{PLoS ONE}, 10(3):e0118432, 2015.
+\bibitem{dalpozzolo} A.~Dal Pozzolo, G.~Boracchi, O.~Caelen, C.~Alippi, and G.~Bontempi. Credit card fraud detection: A realistic modeling and a novel learning strategy. \emph{IEEE Transactions on Neural Networks and Learning Systems}, 29(8):3784--3797, 2018.
+\bibitem{guo} C.~Guo and F.~Berkhahn. Entity embeddings of categorical variables. arXiv:1604.06737, 2016.
+\end{thebibliography}
+
+\end{document}
