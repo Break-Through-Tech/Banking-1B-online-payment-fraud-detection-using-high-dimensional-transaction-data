@@ -4,6 +4,8 @@ Banking 1B · Break Through Tech AI Studio · Fall 2026
 
 **Final deliverables:** [Final report (PDF)](markdowns/Banking1B_Final_Report.pdf) · [Final presentation (PDF)](markdowns/Banking1B_Final_Presentation.pdf) / [PowerPoint](markdowns/Banking1B_Final_Presentation.pptx) · [Final evaluation notebook](notebooks/BTT_Mastercard_Final_Evaluation.ipynb) · **[Live demo](https://banking1b.streamlit.app/)** ([code](fraud-system/))
 
+The submitted versions of the report and slides are also collected in [final-presentation/](final-presentation/).
+
 ---
 
 ### 👥 **Team Members**
@@ -26,7 +28,7 @@ Detailed attribution is recorded in each notebook (the EDA, the feature-engineer
 
 - Built a **leakage-safe pipeline** on 590,540 labeled IEEE-CIS transactions: chronological 80/10/10 split, all choices made on validation, and a **final holdout scored exactly once**.
 - Final model **LightGBM (tuned, 537 features): holdout average precision 0.589** (random = 0.038), ROC-AUC 0.918.
-- At an alert threshold frozen on validation (review the riskiest 5%), it caught **65% of fraud cases and 60% of fraud dollars**, with **1.5 legitimate alerts per fraud caught**.
+- At an alert threshold frozen on validation (review the riskiest 5%), it caught **65% of fraud cases and 60% of fraud dollars**, with **1.5 legitimate alerts per fraud caught** (F1 0.50, false-positive rate 3.8%).
 - Compared fairly against **XGBoost (0.568)**, a **neural network with categorical embeddings (0.518 ± 0.003)** and **logistic regression (0.472)** on the same holdout rows.
 - Showed that **explicit account-history features add no measurable lift** (ΔAP −0.000, 95% CI −0.007 to 0.007): the raw count and time-delta columns already encode account history.
 - **SHAP explanations** for every score, and a **Streamlit prototype** that scores real holdout transactions live.
@@ -63,6 +65,8 @@ The hosted version is at [https://banking1b.streamlit.app/](https://banking1b.st
    python fraud-system/model/train_nets.py    # neural networks (separate process; ~10 min)
    ```
    then run [BTT_Mastercard_Final_Evaluation.ipynb](notebooks/BTT_Mastercard_Final_Evaluation.ipynb), which writes the report figures and rebuilds the demo bundle.
+
+**Rebuild the slides** (needs only the demo bundle): `python markdowns/latex/coach_metrics.py` (extra metrics and confusion-matrix figure), then compile [Banking1B_Final_Presentation.tex](markdowns/latex/Banking1B_Final_Presentation.tex) and run `python markdowns/latex/make_pptx.py` for the editable PowerPoint.
 
 The full pipeline needs several GB of RAM. Raw data, feature tables and intermediate predictions are ignored by Git. Never commit credentials.
 
@@ -129,14 +133,16 @@ Blending LightGBM with XGBoost or the network never helped. Metrics: average pre
 
 **Holdout (59,054 later transactions, 3.75% fraud, scored once):**
 
-| Model | AP | ROC-AUC | Recall @1% FPR | Fraud in riskiest 5% |
-|---|---:|---:|---:|---:|
-| **LightGBM (final)** | **0.589** | **0.918** | **51.5%** | **61.5%** |
-| XGBoost | 0.568 | 0.915 | 47.7% | 59.4% |
-| Neural net + embeddings | 0.519 | 0.897 | 43.0% | 57.0% |
-| Logistic regression | 0.472 | 0.883 | 37.1% | 51.2% |
+| Model | AP | ROC-AUC | Recall @1% FPR | Recall (riskiest 5%) | Precision | F1 | FPR | FNR |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **LightGBM (final)** | **0.589** | **0.918** | **51.5%** | **61.5%** | **46.1%** | **0.53** | **2.8%** | **38.5%** |
+| XGBoost | 0.568 | 0.915 | 47.7% | 59.4% | 44.5% | 0.51 | 2.9% | 40.6% |
+| Neural net + embeddings | 0.519 | 0.897 | 43.0% | 57.0% | 42.7% | 0.49 | 3.0% | 43.0% |
+| Logistic regression | 0.472 | 0.883 | 37.1% | 51.2% | 38.4% | 0.44 | 3.2% | 48.8% |
 
-- **Workload:** the threshold frozen on validation flagged 6.1% of holdout payments (about 171 alerts per day), catching **65.4% of fraud (1,447 of 2,213)** and **60.3% of fraud dollars** at 40% precision (**1.5 legitimate alerts per fraud**). Catching 90% of fraud costs 8 legitimate alerts per fraud.
+Recall, precision, F1, FPR and FNR are at the same budget for every model: the riskiest 5% of holdout payments (2,953) flagged. Computed by [coach_metrics.py](markdowns/latex/coach_metrics.py) from the committed demo bundle ([coach_metrics.json](markdowns/latex/coach_metrics.json)).
+
+- **Workload:** the threshold frozen on validation flagged 6.1% of holdout payments (about 171 alerts per day), catching **65.4% of fraud (1,447 of 2,213)** and **60.3% of fraud dollars** at 40% precision (**1.5 legitimate alerts per fraud**). Confusion matrix at that threshold: 1,447 fraud caught, 766 missed, 2,157 false alarms, 54,684 correctly passed (F1 0.50, FPR 3.8%, FNR 34.6%; [figure](markdowns/latex/slide_figs/fig_confusion.png)). Catching 90% of fraud costs 8 legitimate alerts per fraud.
 - **Temporal context:** removing all account-history features changes holdout AP by −0.0004 (95% CI −0.007 to +0.007). Other engineered features add +0.010 over raw columns (CI +0.002 to +0.018).
 - **Segments:** strong on products C and R (AP 0.75, 0.84) and on accounts seen in training (0.75); weak on product W (0.35), transactions without identity data (0.36) and new accounts (0.39).
 - **Stability:** no decay across holdout weeks. Scores rank well but under-estimate the later fraud rate (mean score 0.019 vs 0.0375), so they should be used as a ranking or recalibrated.

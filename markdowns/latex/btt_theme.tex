@@ -61,3 +61,27 @@
 % Full-bleed navy slide (title, section breaks): wrap the frame in a group
 %   {\navy \begin{frame}[plain] ... \end{frame}}
 \newcommand{\navy}{\setbeamercolor{background canvas}{bg=navy}\setbeamertemplate{footline}{}\color{white}}
+
+% ---- Added for the final deck (template structure + coach feedback) ----
+% Team member: \person{initials}{name}{college}{major} (navy circle) or \personpic{photo file}{name}{college}{major}
+\newcommand{\personbase}[4]{\begin{tikzpicture}
+  \node[circle,minimum size=1.55cm,inner sep=0pt,#1] (p) {};
+  \draw[lime,line width=1.6pt] (p) circle (0.8cm);
+  \node[below=4pt of p,font=\small\bfseries,text=navy,align=center] (n) {#2};
+  \node[below=0pt of n,font=\scriptsize,text=muted,align=center,text width=2.9cm] {#3\\{}#4};
+\end{tikzpicture}}
+\newcommand{\person}[4]{\personbase{fill=navy,label={[font=\Large\bfseries,text=lime]center:#1}}{#2}{#3}{#4}}
+\newcommand{\personpic}[4]{\personbase{path picture={\node[overlay] at (path picture bounding box.center){\includegraphics[height=1.6cm]{#1}};}}{#2}{#3}{#4}}
+% Template-style section divider: navy, white title, lime rule along the bottom
+\newcommand{\sectionslide}[2]{{\navy
+\begin{frame}[plain]
+\begin{tikzpicture}[remember picture,overlay]
+  \fill[lime] ([yshift=0.55cm]current page.south west) rectangle ([xshift=-2.6cm,yshift=0.6cm]current page.south east);
+  \node[anchor=east,font=\tiny\bfseries,text=white] at ([xshift=-0.4cm,yshift=0.575cm]current page.south east) {BREAK THROUGH TECH};
+\end{tikzpicture}
+\vspace*{1.2cm}
+{\color{lime}\small\bfseries #2\par}\vspace{0.15cm}
+{\color{white}\fontsize{26}{30}\selectfont\bfseries #1\par}
+\end{frame}}}
+
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
